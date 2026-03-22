@@ -1,0 +1,41 @@
+# Kijiji Tracker Render Blueprint
+# https://render.com/docs/blueprint-spec
+
+databases:
+  - name: kijiji-db
+    plan: basic-256mb
+    databaseName: kijiji
+    user: kijiji
+    region: oregon
+
+services:
+  # Worker service (scraping jobs)
+  - type: web
+    name: kijiji-worker
+    runtime: docker
+    dockerfilePath: ./services/worker/Dockerfile
+    dockerContext: ./services/worker
+    region: oregon
+    plan: starter  # Need more resources for Playwright
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: kijiji-db
+          property: connectionString
+      - key: EVOMI_PROXY_HOST
+        sync: false
+      - key: EVOMI_PROXY_PORT
+        sync: false
+      - key: EVOMI_PROXY_USERNAME
+        sync: false
+      - key: EVOMI_PROXY_PASSWORD
+        sync: false
+      - key: QSTASH_TOKEN
+        sync: false
+      - key: WORKER_URL
+        value: https://kijiji-worker.onrender.com
+      - key: SENTRY_DSN
+        sync: false
+      - key: NODE_ENV
+        value: production

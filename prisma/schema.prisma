@@ -1,0 +1,196 @@
+// Kijiji Tracker Database Schema
+// Tracks listings, price history, and market analysis
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =====================================================
+// CORE LISTINGS
+// =====================================================
+
+enum ListingStatus {
+  ACTIVE
+  GONE
+}
+
+model KijijiListing {
+  id           String        @id @default(cuid())
+  externalId   String        // Kijiji's numeric ID
+  city         String        // toronto, vancouver, etc.
+  url          String
+  title        String
+  currentPrice Int?          // Cents (null = "Please Contact")
+  categoryCode String        // "c133" for jewelry
+  categoryPath String        // "Buy & Sell > Jewelry"
+  imageUrl     String?       // Primary image URL
+
+  // Listing metadata
+  sellerName   String?
+  sellerType   String?       // "owner", "dealer"
+  description  String?       // Truncated description
+  location     String?       // Specific location within city
+
+  // Lifecycle tracking
+  status       ListingStatus @default(ACTIVE)
+  firstSeenAt  DateTime      @default(now())
+  lastSeenAt   DateTime      @default(now())
+  goneAt       DateTime?
+
+  // Fast-seller detection
+  listedAt      DateTime?    // When Kijiji says it was listed
+  durationHours Int?         // Hours active before gone
+  isFastSeller  Boolean      @default(false)
+
+  // Relations
+  priceHistory ListingPriceHistory[]
+
+  @@unique([externalId, city])
+  @@index([city, categoryCode])
+  @@index([status, city])
+  @@index([isFastSeller, city, categoryCode])
+  @@index([firstSeenAt])
+  @@index([goneAt])
+}
+
+model ListingPriceHistory {
+  id        String   @id @default(cuid())
+  listingId String
+  listing   KijijiListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  price     Int?     // Cents
+  seenAt    DateTime @default(now())
+
+  @@index([listingId, seenAt])
+}
+
+// =====================================================
+// SCRAPING STATE
+// =====================================================
+
+model ScrapeRun {
+  id            String   @id @default(cuid())
+  city          String
+  categoryCode  String
+  startedAt     DateTime @default(now())
+  completedAt   DateTime?
+  status        String   @default("running") // running, completed, failed
+  pagesScraped  Int      @default(0)
+  listingsFound Int      @default(0)
+  newListings   Int      @default(0)
+  updatedListings Int    @default(0)
+  goneListings  Int      @default(0)
+  errorMessage  String?
+
+  @@index([city, categoryCode, startedAt])
+}
+
+// =====================================================
+// ANALYSIS & INSIGHTS
+// =====================================================
+
+model CategoryStats {
+  id             String   @id @default(cuid())
+  city           String
+  categoryCode   String
+  periodStart    DateTime
+  periodEnd      DateTime
+
+  // Volume metrics
+  totalListings  Int      @default(0)
+  activeListings Int      @default(0)
+  newListings    Int      @default(0)
+  goneListings   Int      @default(0)
+
+  // Price metrics (cents)
+  avgPrice       Int?
+  medianPrice    Int?
+  minPrice       Int?
+  maxPrice       Int?
+
+  // Fast-seller metrics
+  fastSellerCount Int     @default(0)
+  fastSellerRate  Float?  // % that sell within 48h
+  avgHoursToSell  Float?
+
+  @@unique([city, categoryCode, periodStart])
+  @@index([periodStart])
+}
+
+model KeywordTrend {
+  id             String   @id @default(cuid())
+  keyword        String
+  city           String
+  categoryCode   String?
+  periodStart    DateTime
+  periodEnd      DateTime
+
+  // Metrics
+  totalListings  Int      @default(0)
+  fastSellerCount Int     @default(0)
+  fastSellerRate Float?   // % with this keyword that sell fast
+  avgPrice       Int?     // Cents
+
+  @@unique([keyword, city, categoryCode, periodStart])
+  @@index([fastSellerRate])
+  @@index([periodStart])
+}
+
+model CrossCityPrice {
+  id               String   @id @default(cuid())
+  searchQuery      String   // e.g., "rolex submariner", "canon 5d"
+  categoryCode     String?
+  periodStart      DateTime
+  periodEnd        DateTime
+
+  // Per-city average prices (cents)
+  torontoAvgPrice    Int?
+  torontoCount       Int?
+  vancouverAvgPrice  Int?
+  vancouverCount     Int?
+  montrealAvgPrice   Int?
+  montrealCount      Int?
+  calgaryAvgPrice    Int?
+  calgaryCount       Int?
+  ottawaAvgPrice     Int?
+  ottawaCount        Int?
+
+  // Arbitrage metrics
+  priceDiffPercent Float?   // Max diff as percentage
+  cheapestCity     String?
+  mostExpensiveCity String?
+
+  @@unique([searchQuery, categoryCode, periodStart])
+  @@index([periodStart])
+}
+
+// =====================================================
+// ALERTS
+// =====================================================
+
+enum AlertType {
+  FAST_SELLER      // Item sold within 48h
+  PRICE_DROP       // Significant price drop detected
+  ARBITRAGE        // Cross-city price opportunity
+  HOT_KEYWORD      // Keyword with high fast-seller rate
+}
+
+model Alert {
+  id         String    @id @default(cuid())
+  type       AlertType
+  listingId  String?
+  city       String?
+  categoryCode String?
+  title      String
+  message    String
+  metadata   Json?     // Extra context
+  isRead     Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+
+  @@index([isRead, createdAt])
+  @@index([type, createdAt])
+}

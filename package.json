@@ -1,0 +1,17 @@
+{
+  "name": "kijiji-tracker",
+  "version": "1.0.0",
+  "description": "Kijiji price tracker for identifying trends, fast-sellers, and cross-city arbitrage opportunities",
+  "private": true,
+  "scripts": {
+    "db:migrate": "cd services/worker && npx prisma migrate dev --name",
+    "db:status": "cd services/worker && npx prisma migrate status",
+    "db:deploy": "cd services/worker && npx prisma migrate deploy",
+    "db:reset": "cd services/worker && npx prisma migrate reset",
+    "db:studio": "cd services/worker && npx prisma studio",
+    "worker:dev": "cd services/worker && npm run dev",
+    "worker:build": "cd services/worker && npm run build",
+    "postinstall": "cd services/worker && npm install"
+  },
+  "devDependencies": {}
+}
