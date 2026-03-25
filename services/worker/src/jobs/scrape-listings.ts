@@ -13,7 +13,7 @@ import { enqueueJob } from "../lib/qstash.js";
 import { captureException } from "../lib/sentry.js";
 import { createProxySession, isProxyConfigured } from "../lib/proxy-browser.js";
 import { buildSearchUrl, CITIES, CITY_KEYS, extractListingId } from "../lib/kijiji/urls.js";
-import { parseSearchResults, parseRelativeDate, ParsedListing } from "../lib/kijiji/parser.js";
+import { parseSearchResults, parseRelativeDate, ParsedListing, parseListingPage } from "../lib/kijiji/parser.js";
 import { getAllCategoriesSorted, Category } from "../lib/kijiji/categories.js";
 
 export const scrapeListingsJob = Router();
@@ -78,9 +78,41 @@ async function scrapePage(
 }
 
 /**
+ * Scrape individual listing page for full details
+ */
+async function scrapeListingDetails(
+  page: Page,
+  url: string
+): Promise<ReturnType<typeof parseListingPage>> {
+  try {
+    const response = await page.goto(url, {
+      waitUntil: "domcontentloaded",
+      timeout: 30000,
+    });
+
+    if (!response || response.status() !== 200) {
+      console.log(`${LOG_PREFIX}     Listing page returned status ${response?.status()}`);
+      return null;
+    }
+
+    await delay(1000); // Brief wait for content to load
+
+    const html = await page.content();
+    return parseListingPage(html, url);
+  } catch (error) {
+    console.error(
+      `${LOG_PREFIX}     Failed to scrape listing details:`,
+      error instanceof Error ? error.message : error
+    );
+    return null;
+  }
+}
+
+/**
  * Process a scraped listing - upsert to DB and track price changes
  */
 async function processListing(
+  page: Page,
   listing: ParsedListing,
   city: string,
   category: Category
@@ -101,27 +133,39 @@ async function processListing(
     },
   });
 
-  const listedAt = parseRelativeDate(listing.postedDate);
-
   if (!existing) {
-    // New listing
+    // New listing - fetch full details from individual page
+    console.log(`${LOG_PREFIX}     Fetching details for new listing: ${listing.title.substring(0, 50)}...`);
+
+    const details = await scrapeListingDetails(page, listing.url);
+    await delay(REQUEST_DELAY); // Rate limit between individual page requests
+
+    // Use details if available, otherwise fall back to search results data
+    const listedAt = details?.listedAt || parseRelativeDate(listing.postedDate);
+    const sellerName = details?.sellerName || null;
+    const fullDescription = details?.description || listing.description;
+    const fullLocation = details?.location || listing.location;
+    const fullImageUrl = details?.imageUrl || listing.imageUrl;
+    const categoryPath = details?.categoryPath || category.path;
+
     await prisma.kijijiListing.create({
       data: {
         externalId: listing.externalId,
         city,
         url: listing.url,
-        title: listing.title,
-        currentPrice: listing.price,
+        title: details?.title || listing.title,
+        currentPrice: details?.price !== undefined ? details.price : listing.price,
         categoryCode: category.code,
-        categoryPath: category.path,
-        imageUrl: listing.imageUrl,
-        sellerType: listing.sellerType,
-        description: listing.description,
-        location: listing.location,
+        categoryPath,
+        imageUrl: fullImageUrl,
+        sellerName,
+        sellerType: details?.sellerType || listing.sellerType,
+        description: fullDescription,
+        location: fullLocation,
         listedAt,
         priceHistory: {
           create: {
-            price: listing.price,
+            price: details?.price !== undefined ? details.price : listing.price,
           },
         },
       },
@@ -284,7 +328,7 @@ async function scrapeCityCategory(
       for (const listing of result.listings) {
         seenIds.add(listing.externalId);
 
-        const outcome = await processListing(listing, city, category);
+        const outcome = await processListing(page, listing, city, category);
 
         if (outcome === "new") {
           stats.newListings++;

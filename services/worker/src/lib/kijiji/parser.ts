@@ -22,6 +22,20 @@ export interface ParsedListing {
   description: string | null; // Truncated from preview
 }
 
+export interface ParsedListingDetail {
+  externalId: string;
+  url: string;
+  title: string;
+  price: number | null;
+  imageUrl: string | null;
+  location: string | null;
+  listedAt: Date | null; // When Kijiji says it was posted
+  sellerName: string | null;
+  sellerType: string | null;
+  description: string | null; // Full description
+  categoryPath: string | null;
+}
+
 export interface ParseResult {
   listings: ParsedListing[];
   hasNextPage: boolean;
@@ -253,4 +267,96 @@ export function parseRelativeDate(dateStr: string | null): Date | null {
   }
 
   return null;
+}
+
+/**
+ * Parse individual Kijiji listing page for full details
+ *
+ * Extracts all data fields needed for fast-seller detection and analysis.
+ */
+export function parseListingPage(html: string, url: string): ParsedListingDetail | null {
+  const $ = cheerio.load(html);
+
+  const externalId = extractListingId(url);
+  if (!externalId) {
+    console.log(`${LOG_PREFIX} Could not extract ID from: ${url}`);
+    return null;
+  }
+
+  // Extract title
+  const title =
+    $('h1[data-testid="listing-title"]').text().trim() ||
+    $('h1.title').first().text().trim() ||
+    $('h1').first().text().trim();
+
+  if (!title) {
+    console.log(`${LOG_PREFIX} No title found for: ${url}`);
+    return null;
+  }
+
+  // Extract price
+  const priceText =
+    $('[data-testid="listing-price"]').text().trim() ||
+    $('.currentPrice-2872355490, .price').first().text().trim();
+  const price = parsePrice(priceText);
+
+  // Extract primary image
+  const imageUrl =
+    $('[data-testid="listing-image"]').attr('src') ||
+    $('.heroImageContainer img, .image-gallery img').first().attr('src') ||
+    $('img[src*="kijiji"]').first().attr('src') ||
+    null;
+
+  // Extract location (specific area within city)
+  const location =
+    $('[data-testid="listing-location"]').text().trim() ||
+    $('.address, .location').first().text().trim() ||
+    null;
+
+  // Extract posted date
+  const postedDateText =
+    $('[data-testid="listing-date"]').text().trim() ||
+    $('.datePosted, .posted-date').first().text().trim() ||
+    $('time').first().text().trim() ||
+    null;
+  const listedAt = parseRelativeDate(postedDateText);
+
+  // Extract seller info
+  const sellerName =
+    $('[data-testid="seller-name"]').text().trim() ||
+    $('.sellerName, .seller-name').first().text().trim() ||
+    null;
+
+  // Check if dealer
+  const isDealerPage =
+    $('.dealerPageLink, .dealer-logo, [data-testid="dealer-badge"]').length > 0 ||
+    $('body').text().includes('dealer') ||
+    false;
+  const sellerType = isDealerPage ? 'dealer' : 'owner';
+
+  // Extract full description
+  const description =
+    $('[data-testid="listing-description"]').text().trim() ||
+    $('.descriptionContainer, .description').first().text().trim() ||
+    null;
+
+  // Extract category path (breadcrumbs)
+  const categoryPath =
+    $('.breadcrumbs').text().trim() ||
+    $('[data-testid="breadcrumbs"]').text().trim() ||
+    null;
+
+  return {
+    externalId,
+    url,
+    title,
+    price,
+    imageUrl,
+    location,
+    listedAt,
+    sellerName,
+    sellerType,
+    description,
+    categoryPath,
+  };
 }
