@@ -21,13 +21,13 @@ export const CATEGORIES: Category[] = [
   {
     code: "c133",
     name: "Jewelry & Watches",
-    path: "buy-and-sell/jewelry-watch",
+    path: "jewelry-watch",
     priority: 1,
   },
   {
     code: "c767",
     name: "Cameras & Camcorders",
-    path: "buy-and-sell/camera-camcorder-lens",
+    path: "camera-camcorder-lens",
     priority: 1,
   },
 
@@ -35,19 +35,19 @@ export const CATEGORIES: Category[] = [
   {
     code: "c141",
     name: "Art & Collectibles",
-    path: "buy-and-sell/art-collectibles",
+    path: "art-collectibles",
     priority: 2,
   },
   {
     code: "c794",
     name: "Phones",
-    path: "buy-and-sell/phone-tablet",
+    path: "phone-tablet",
     priority: 2,
   },
   {
     code: "c128",
     name: "Electronics",
-    path: "buy-and-sell/electronics",
+    path: "electronics",
     priority: 2,
   },
 
@@ -55,19 +55,19 @@ export const CATEGORIES: Category[] = [
   {
     code: "c139",
     name: "Business & Industrial",
-    path: "buy-and-sell/business-industrial",
+    path: "business-industrial",
     priority: 3,
   },
   {
     code: "c29659002",
     name: "Computers",
-    path: "buy-and-sell/computers",
+    path: "computers",
     priority: 3,
   },
   {
     code: "c109",
     name: "Musical Instruments",
-    path: "buy-and-sell/musical-instrument",
+    path: "musical-instrument",
     priority: 3,
   },
 ];

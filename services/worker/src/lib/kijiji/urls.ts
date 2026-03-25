@@ -67,10 +67,10 @@ export function buildSearchUrl(
   const baseUrl = `https://www.kijiji.ca/b-${categoryPath}/${cityConfig.slug}`;
 
   if (page === 1) {
-    return `${baseUrl}/k0${categoryCode}${cityConfig.code}`;
+    return `${baseUrl}/${categoryCode}${cityConfig.code}`;
   }
 
-  return `${baseUrl}/page-${page}/k0${categoryCode}${cityConfig.code}`;
+  return `${baseUrl}/page-${page}/${categoryCode}${cityConfig.code}`;
 }
 
 /**
