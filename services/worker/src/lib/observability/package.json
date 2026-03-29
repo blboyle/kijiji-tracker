@@ -1,0 +1,11 @@
+{
+  "name": "@blboyle/observability-client",
+  "version": "1.0.0",
+  "description": "Client SDK to send logs and metrics to observability stack",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts"],
+  "keywords": ["observability", "logging", "metrics", "loki", "prometheus"],
+  "author": "blboyle",
+  "license": "MIT"
+}

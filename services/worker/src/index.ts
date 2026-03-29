@@ -7,6 +7,13 @@ import cors from "cors";
 import * as Sentry from "@sentry/node";
 import { initSentry } from "./lib/sentry.js";
 import { prisma } from "./lib/db.js";
+import { init as initObservability } from "./lib/observability/index.js";
+
+// Initialize observability
+const obs = initObservability({
+  url: process.env.OBSERVABILITY_URL,
+  service: "kijiji-worker",
+});
 import { scrapeListingsJob } from "./jobs/scrape-listings.js";
 import { analyzeTrendsJob } from "./jobs/analyze-trends.js";
 import { cleanupJob } from "./jobs/cleanup.js";
@@ -38,6 +45,7 @@ export function trackJobEnd(): void {
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use(obs.middleware());
 
 // Disconnect from database after request completes (only if no active jobs)
 // This allows Neon to sleep between requests, saving costs
@@ -264,4 +272,5 @@ process.on("SIGTERM", () => {
 // Start server - bind to 0.0.0.0 for Render port detection
 app.listen(Number(PORT), "0.0.0.0", () => {
   console.log(`[Worker] Server running on 0.0.0.0:${PORT}`);
+  obs.info("Worker started", { port: PORT });
 });
